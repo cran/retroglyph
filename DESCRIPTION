@@ -1,13 +1,14 @@
 Package: retroglyph
 Title: A Trusted Mini-Agent to Reconstruct Individual Patient Data from
         Kaplan-Meier Images
-Version: 0.0.9
+Version: 0.0.11
 Authors@R: c(
   person(
     given = c("William", "Michael"),
     family = "Landau",
     role = c("aut", "cre"),
-    email = "will.landau.oss@gmail.com"
+    email = "will.landau.oss@gmail.com",
+    comment = c(ORCID = "0000-0003-1878-3253")
   ),
   person(
     family = "Eli Lilly and Company",
@@ -24,18 +25,19 @@ URL: https://wlandau.github.io/retroglyph/
 BugReports: https://github.com/wlandau/retroglyph/issues
 Depends: R (>= 4.5.0)
 Imports: base64enc, bslib, diffviewer, dplyr, ellmer (>= 0.4.1),
-        htmltools, htmlwidgets, igraph, IPDfromKM, later, magick,
-        markdown, promises, R6, R.utils, shiny, shinychat (>= 0.5.0),
+        htmlwidgets, igraph, IPDfromKM, later, magick, markdown,
+        promises, R6, R.utils, rsvg, shiny, shinychat (>= 0.5.0),
         stats, survival, tesseract, tibble, tools, utils
 Suggests: shinytest2, testthat (>= 3.0.0)
 Config/testthat/edition: 3
 Language: en-US
 Encoding: UTF-8
-Config/roxygen2/version: 8.1.0
+Config/roxygen2/version: 8.1.1
 NeedsCompilation: no
-Packaged: 2026-10-02 16:18:17 UTC; C240390
-Author: William Michael Landau [aut, cre],
+Packaged: 2026-12-03 22:15:08 UTC; C240390
+Author: William Michael Landau [aut, cre] (ORCID:
+    <https://orcid.org/0000-0003-1878-3253>),
   Eli Lilly and Company [cph, fnd]
 Maintainer: William Michael Landau <will.landau.oss@gmail.com>
 Repository: CRAN
-Date/Publication: 2026-10-14 11:50:02 UTC
+Date/Publication: 2026-12-03 22:30:02 UTC

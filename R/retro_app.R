@@ -87,7 +87,8 @@ retro_app_ui <- function(theme, authentication_ui) {
         "chat",
         height = "100%",
         greeting = retro_app_greeting(),
-        enable_cancel = TRUE
+        enable_cancel = TRUE,
+        show_history = FALSE
       ),
       style = "height: 100%;"
     ),
@@ -235,7 +236,7 @@ retro_app_preload_shinychat <- function() {
 retro_app_greeting_style <- function() {
   shiny::tags$head(
     shiny::tags$style(
-      htmltools::HTML(
+      shiny::HTML(
         ".shiny-chat-greeting {margin-block: 0 !important; padding: 0 !important;}"
       )
     )
@@ -298,8 +299,12 @@ retro_app_server <- function(chat, authentication_server) {
       shiny::radioButtons(
         "select_data",
         label = "Data for the reconstructed (new) image",
-        choices = c("Reconstructed survival data", "Recaptured pixel trace"),
-        selected = "Reconstructed survival data"
+        choices = c(
+          "Survival events only",
+          "With censoring times",
+          "Upstream pixel trace"
+        ),
+        selected = "Survival events only"
       )
     })
 
@@ -316,6 +321,11 @@ retro_app_server <- function(chat, authentication_server) {
         selected = 1L
       )
     })
+
+    # Exposes the reconstructed data to shinytest2 (only active when
+    # shiny.testmode is TRUE) so tests can wait on the real result
+    # rather than on rendered chat text.
+    shiny::exportTestValues(data_survival = state$data_survival)
 
     controller <- ellmer::stream_controller()
 
@@ -351,8 +361,9 @@ retro_app_server <- function(chat, authentication_server) {
         front = as.integer(input$select_front),
         data = switch(
           input$select_data,
-          "Reconstructed survival data" = "survival",
-          "Recaptured pixel trace" = "trace"
+          "Survival events only" = "survival",
+          "With censoring times" = "censoring",
+          "Upstream pixel trace" = "trace"
         )
       )
     })

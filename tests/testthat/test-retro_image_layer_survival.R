@@ -13,7 +13,7 @@ layer_args <- function() {
     data = tibble::tibble(
       series = factor(rep("Placebo", 2), levels = "Placebo"),
       time = c(5, 10),
-      status = c(1, 0)
+      event = c(1, 0)
     ),
     output = tempfile(fileext = ".png"),
     layers = "#dc3030",
@@ -41,7 +41,7 @@ test_that("retro_image_layer_survival() errors if data is missing required colum
   args$data <- tibble::tibble(x = 1)
   expect_error(
     do.call(retro_image_layer_survival, args),
-    "data must be a tibble with columns series, time, status"
+    "data must be a tibble with columns series, time, event"
   )
 })
 
@@ -161,6 +161,21 @@ test_that("retro_image_layer_survival() errors on a non-scalar-logical increasin
   )
 })
 
+test_that("retro_image_layer_survival() errors on a non-scalar-logical censoring", {
+  args <- layer_args()
+  on.exit(unlink(args$output))
+  args$censoring <- "yes"
+  expect_error(
+    do.call(retro_image_layer_survival, args),
+    "censoring must be a single non-missing logical"
+  )
+  args$censoring <- NA
+  expect_error(
+    do.call(retro_image_layer_survival, args),
+    "censoring must be a single non-missing logical"
+  )
+})
+
 test_that("retro_image_layer_survival() errors if layers is missing a legend color", {
   args <- layer_args()
   on.exit(unlink(args$output))
@@ -253,7 +268,7 @@ test_that("retro_image_layer_survival() first layer wins where two series' curve
   data <- tibble::tibble(
     series = factor(rep(c("A", "B"), each = 2), levels = c("A", "B")),
     time = rep(c(5, 10), 2),
-    status = rep(c(1, 0), 2)
+    event = rep(c(1, 0), 2)
   )
   legend <- tibble::tibble(
     series = factor(c("A", "B"), levels = c("A", "B")),
@@ -300,7 +315,7 @@ test_that("retro_image_layer_survival() ends each series at its own last observa
       levels = c("A", "B")
     ),
     time = c(5, 10, 10, 10, 5, 6),
-    status = c(1, 0, 0, 0, 1, 0)
+    event = c(1, 0, 0, 0, 1, 0)
   )
   legend <- tibble::tibble(
     series = factor(c("A", "B"), levels = c("A", "B")),
@@ -323,23 +338,80 @@ test_that("retro_image_layer_survival() ends each series at its own last observa
   expect_equal(retro_color_rgb(raster[11, 19]), "#ffffff")
 })
 
+# --- censoring = TRUE --------------------------------------------------------
+
+test_that("retro_image_layer_survival(censoring = TRUE) draws the curve wire-thin", {
+  # The censoring = FALSE counterpart of this test expects row 2 painted
+  # (half_width = 1 around the row-1 flat segment). Thinning is what makes a
+  # 2-pixel tick visible at all, so line_width must stop mattering here.
+  args <- layer_args()
+  args$line_width <- 3L
+  args$censoring <- TRUE
+  on.exit(unlink(args$output))
+  do.call(retro_image_layer_survival, args)
+  raster <- magick::image_read(args$output) |>
+    magick::image_raster(tidy = FALSE) |>
+    as.matrix()
+  expect_equal(retro_color_rgb(raster[1, 5]), "#dc3030")
+  expect_equal(retro_color_rgb(raster[2, 5]), "#ffffff")
+})
+
+test_that("retro_image_layer_survival(censoring = TRUE) ticks the censoring time", {
+  # The censoring at t=10 lands on column 19, on the survival = 0.5 flat run
+  # at row 11, so the tick spans rows 9 to 13 and stops there. The tick
+  # half-length is max(2L, round(height / 100)), and this canvas is only 21
+  # pixels tall, so the 2-pixel floor is what sets the length here.
+  args <- layer_args()
+  args$censoring <- TRUE
+  on.exit(unlink(args$output))
+  do.call(retro_image_layer_survival, args)
+  raster <- magick::image_read(args$output) |>
+    magick::image_raster(tidy = FALSE) |>
+    as.matrix()
+  expect_equal(retro_color_rgb(raster[9, 19]), "#dc3030")
+  expect_equal(retro_color_rgb(raster[13, 19]), "#dc3030")
+  expect_equal(retro_color_rgb(raster[14, 19]), "#ffffff")
+  expect_equal(retro_color_rgb(raster[8, 19]), "#ffffff")
+  # The event at t=5 (column 10) is not a censoring time, so the vertical
+  # drop there is not extended past the curve.
+  expect_equal(retro_color_rgb(raster[13, 10]), "#ffffff")
+})
+
+test_that("retro_image_layer_survival(censoring = TRUE) ticks nothing when no patient is censored", {
+  # Both patients now have events, so t=10 drops the curve to 0 instead of
+  # ending it with a censoring. Only the rows above the drop distinguish a
+  # tick from the drop itself: rows 11 to 21 of column 19 are the drop.
+  args <- layer_args()
+  args$data$event <- c(1, 1)
+  args$censoring <- TRUE
+  on.exit(unlink(args$output))
+  do.call(retro_image_layer_survival, args)
+  raster <- magick::image_read(args$output) |>
+    magick::image_raster(tidy = FALSE) |>
+    as.matrix()
+  expect_equal(retro_color_rgb(raster[1, 1]), "#dc3030")
+  expect_equal(retro_color_rgb(raster[11, 19]), "#dc3030")
+  expect_equal(retro_color_rgb(raster[9, 19]), "#ffffff")
+  expect_equal(retro_color_rgb(raster[10, 19]), "#ffffff")
+})
+
 # --- retro_layer_steps() ------------------------------------------------
 
 test_that("retro_layer_steps() builds a flat-drop-flat vertex sequence", {
-  ipd <- tibble::tibble(time = c(5, 10), status = c(1, 0))
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
   result <- retro_layer_steps(ipd, max_y = 1, increasing = FALSE)
   expect_equal(result$x, c(0, 5, 5, 10))
   expect_equal(result$y, c(1, 1, 0.5, 0.5))
 })
 
 test_that("retro_layer_steps() rescales to a 0-100 percentage", {
-  ipd <- tibble::tibble(time = c(5, 10), status = c(1, 0))
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
   result <- retro_layer_steps(ipd, max_y = 100, increasing = FALSE)
   expect_equal(result$y, c(100, 100, 50, 50))
 })
 
 test_that("retro_layer_steps() flips for cumulative incidence", {
-  ipd <- tibble::tibble(time = c(5, 10), status = c(1, 0))
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
   result <- retro_layer_steps(ipd, max_y = 1, increasing = TRUE)
   expect_equal(result$y, c(0, 0, 0.5, 0.5))
 })
@@ -347,7 +419,7 @@ test_that("retro_layer_steps() flips for cumulative incidence", {
 test_that("retro_layer_steps() stops at the last observed time", {
   # The last observation is the censoring at t=10, not the last event at
   # t=5, and nothing extends the curve past it.
-  ipd <- tibble::tibble(time = c(5, 10), status = c(1, 0))
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
   result <- retro_layer_steps(ipd, max_y = 1, increasing = FALSE)
   expect_equal(result$x[length(result$x)], 10)
   expect_equal(result$y[length(result$y)], 0.5)
@@ -356,8 +428,8 @@ test_that("retro_layer_steps() stops at the last observed time", {
 test_that("retro_layer_steps() endpoints come from each series alone", {
   # Same events, different follow-up. Nothing about one call can reach the
   # other, so the endpoints must differ.
-  short <- tibble::tibble(time = c(5, 6), status = c(1, 0))
-  long <- tibble::tibble(time = c(5, 40), status = c(1, 0))
+  short <- tibble::tibble(time = c(5, 6), event = c(1, 0))
+  long <- tibble::tibble(time = c(5, 40), event = c(1, 0))
   result_short <- retro_layer_steps(short, max_y = 1, increasing = FALSE)
   result_long <- retro_layer_steps(long, max_y = 1, increasing = FALSE)
   expect_equal(result_short$x[length(result_short$x)], 6)
@@ -365,10 +437,162 @@ test_that("retro_layer_steps() endpoints come from each series alone", {
 })
 
 test_that("retro_layer_steps() is a flat line when no events occur", {
-  ipd <- tibble::tibble(time = c(5, 10), status = c(0, 0))
+  ipd <- tibble::tibble(time = c(5, 10), event = c(0, 0))
   result <- retro_layer_steps(ipd, max_y = 1, increasing = FALSE)
   expect_true(all(result$y == 1))
   expect_equal(result$x[length(result$x)], 10)
+})
+
+# --- retro_layer_censoring_data() --------------------------------------------
+
+test_that("retro_layer_censoring_data() returns the censoring times and curve heights", {
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
+  result <- retro_layer_censoring_data(ipd, max_y = 1, increasing = FALSE)
+  expect_equal(result$x, 10)
+  expect_equal(result$y, 0.5)
+})
+
+test_that("retro_layer_censoring_data() ignores times with events only", {
+  # Events at t=2 and t=6, censoring at t=4 and t=8.
+  ipd <- tibble::tibble(time = c(2, 4, 6, 8), event = c(1, 0, 1, 0))
+  result <- retro_layer_censoring_data(ipd, max_y = 1, increasing = FALSE)
+  expect_equal(result$x, c(4, 8))
+})
+
+test_that("retro_layer_censoring_data() rescales to a 0-100 percentage", {
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
+  result <- retro_layer_censoring_data(ipd, max_y = 100, increasing = FALSE)
+  expect_equal(result$y, 50)
+})
+
+test_that("retro_layer_censoring_data() flips for cumulative incidence", {
+  # One event at t=5 out of 4 patients, so survival is 0.75 at the t=10
+  # censoring and incidence is 0.25 - a value the flip cannot land on by
+  # symmetry.
+  ipd <- tibble::tibble(time = c(5, 10, 10, 10), event = c(1, 0, 0, 0))
+  result <- retro_layer_censoring_data(ipd, max_y = 1, increasing = TRUE)
+  expect_equal(result$y, 0.25)
+})
+
+test_that("retro_layer_censoring_data() returns zero rows when nothing is censored", {
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 1))
+  result <- retro_layer_censoring_data(ipd, max_y = 1, increasing = FALSE)
+  expect_equal(nrow(result), 0L)
+  expect_equal(names(result), c("x", "y"))
+})
+
+# --- retro_layer_survival_draw() ----------------------------------------
+
+test_that("retro_layer_survival_draw() paints the step function and returns the matrix", {
+  # Identity-ish calibration (pixel = value + 1) on a 1-to-1 grid, so the
+  # flat-drop-flat curve for one event at t=5 and one censoring at t=10 is
+  # row 2 (survival 1) from column 1 to 6, column 6 from row 2 to 2 (the
+  # drop to 0.5 rounds to the same row), and row 2 from column 6 to 11.
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
+  calibration <- list(slope = 1, intercept = 1)
+  result <- retro_layer_survival_draw(
+    pixel_matrix = matrix("#ffffff", nrow = 20L, ncol = 20L),
+    ipd = ipd,
+    color = "#dc3030",
+    x_calibration = calibration,
+    y_calibration = list(slope = -10, intercept = 15),
+    half_width = 0L,
+    width = 20L,
+    height = 20L,
+    max_y = 1,
+    increasing = FALSE
+  )
+  expect_true(is.matrix(result))
+  expect_equal(dim(result), c(20L, 20L))
+  # Flat at survival = 1 -> row 5; flat at 0.5 -> row 10.
+  expect_equal(result[5L, 1L], "#dc3030")
+  expect_equal(result[5L, 6L], "#dc3030")
+  expect_equal(result[10L, 11L], "#dc3030")
+  expect_equal(result[20L, 20L], "#ffffff")
+})
+
+test_that("retro_layer_survival_draw() paints over what is already on the canvas", {
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
+  calibration <- list(slope = 1, intercept = 1)
+  result <- retro_layer_survival_draw(
+    pixel_matrix = matrix("#0000ff", nrow = 20L, ncol = 20L),
+    ipd = ipd,
+    color = "#dc3030",
+    x_calibration = calibration,
+    y_calibration = list(slope = -10, intercept = 15),
+    half_width = 0L,
+    width = 20L,
+    height = 20L,
+    max_y = 1,
+    increasing = FALSE
+  )
+  expect_equal(result[5L, 1L], "#dc3030")
+  expect_equal(result[20L, 20L], "#0000ff")
+})
+
+# --- retro_layer_censoring_draw() ---------------------------------------
+
+test_that("retro_layer_censoring_draw() paints a 5-pixel tick at each censoring time", {
+  # The censoring at t=10 maps to column 11 and row 10, so the tick spans
+  # rows 8 to 12 and stops there. The tick half-length is
+  # max(2L, round(height / 100)), and this canvas is only 20 pixels tall, so
+  # the 2-pixel floor is what sets the length here.
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
+  result <- retro_layer_censoring_draw(
+    pixel_matrix = matrix("#ffffff", nrow = 20L, ncol = 20L),
+    ipd = ipd,
+    color = "#dc3030",
+    x_calibration = list(slope = 1, intercept = 1),
+    y_calibration = list(slope = -10, intercept = 15),
+    width = 20L,
+    height = 20L,
+    max_y = 1,
+    increasing = FALSE
+  )
+  expect_equal(result[8L:12L, 11L], rep("#dc3030", 5L))
+  expect_equal(result[7L, 11L], "#ffffff")
+  expect_equal(result[13L, 11L], "#ffffff")
+  # The event at t=5 (column 6) gets no tick.
+  expect_equal(result[8L, 6L], "#ffffff")
+})
+
+test_that("retro_layer_censoring_draw() scales the tick to the canvas height", {
+  # Same censoring at t=10 as above, but on a 600-pixel-tall canvas, where
+  # round(height / 100) = 6 clears the 2-pixel floor. The y-calibration puts
+  # the tick center at row 300, far from either edge, so the tick spans rows
+  # 294 to 306 - 13 pixels, not the 5 a fixed half-length would give.
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 0))
+  result <- retro_layer_censoring_draw(
+    pixel_matrix = matrix("#ffffff", nrow = 600L, ncol = 40L),
+    ipd = ipd,
+    color = "#dc3030",
+    x_calibration = list(slope = 1, intercept = 1),
+    y_calibration = list(slope = -200, intercept = 400),
+    width = 40L,
+    height = 600L,
+    max_y = 1,
+    increasing = FALSE
+  )
+  expect_equal(result[294L:306L, 11L], rep("#dc3030", 13L))
+  expect_equal(result[293L, 11L], "#ffffff")
+  expect_equal(result[307L, 11L], "#ffffff")
+})
+
+test_that("retro_layer_censoring_draw() leaves the canvas untouched with no censoring", {
+  ipd <- tibble::tibble(time = c(5, 10), event = c(1, 1))
+  before <- matrix("#ffffff", nrow = 20L, ncol = 20L)
+  result <- retro_layer_censoring_draw(
+    pixel_matrix = before,
+    ipd = ipd,
+    color = "#dc3030",
+    x_calibration = list(slope = 1, intercept = 1),
+    y_calibration = list(slope = -10, intercept = 15),
+    width = 20L,
+    height = 20L,
+    max_y = 1,
+    increasing = FALSE
+  )
+  expect_equal(result, before)
 })
 
 # --- retro_layer_segment() -----------------------------------------------

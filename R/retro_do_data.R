@@ -23,8 +23,10 @@
 #'      normalizes the result into a decreasing 0-1 survival curve
 #'      starting at `(0, 1)`.
 #'   5. [retro_data_survival()] inverts the Kaplan-Meier step function
-#'      against the risk table's at-risk counts to recover per-patient
-#'      times and censoring status.
+#'      against the at-risk counts to recover per-patient
+#'      times and censoring status. The counts need not form a complete
+#'      risk table; whatever entries each series has are used as-is, with
+#'      no shape special-cased anywhere downstream.
 #' @return A named list with elements:
 #'   * `path` — Tibble with columns `x`, `y`, `color`, `line_width`,
 #'     `width`, `height`, one row per curve pixel.
@@ -36,7 +38,7 @@
 #'     coordinates and normalized to a decreasing 0-1 survival curve;
 #'     `max_y`/`increasing` describe the original plot's scale/orientation,
 #'     not `y` itself.
-#'   * `survival` — Tibble with columns `series`, `time`, `status`.
+#'   * `survival` — Tibble with columns `series`, `time`, `event`.
 #' @param input Character scalar, path to the distilled image file (the
 #'   `clean` element of [retro_do_distill()]'s return value).
 #' @param data_label A tibble of labeled numbers from
@@ -50,12 +52,14 @@
 #'   rows, from [retro_do_distill()].
 #' @param y_axis A tibble with columns `label` and `value`, at least 2
 #'   rows, from [retro_do_distill()].
-#' @param risk_patients Numeric vector of at-risk counts. Required -
-#'   every image must have a risk table. See [retro_data_risk()].
+#' @param risk_patients Numeric vector of at-risk counts, one per entry.
+#'   Required. Need not form a complete risk table - any numbers at risk
+#'   will do, from the figure or the user's prompt, as long as every
+#'   series has at least one. See [retro_data_risk()].
 #' @param risk_series Character vector of series names, one per
-#'   risk table entry. Required.
-#' @param risk_x Numeric vector of time coordinates, one per risk table
 #'   entry. Required.
+#' @param risk_x Numeric vector of time coordinates, one per entry.
+#'   Required. `0` for a series' total number of patients.
 #' @param events_total Numeric vector of per-series total events counts, or
 #'   `NULL`. Optional, and optional per series. See
 #'   [retro_data_events()].
